@@ -20,7 +20,7 @@ th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--bd);white-sp
 .nw{display:flex;gap:6px;align-items:center;flex-wrap:nowrap;margin:6px 0}
 .nw>input{flex:1 1 0;min-width:0;text-overflow:ellipsis}
 .nw>input.n1{flex:2 1 0}.nw>input.n2{flex:3 1 0}
-.nw>button{flex:none}.nw>.lbl{flex:none;width:42px}
+.nw>button{flex:none}.nw>.lbl{flex:none;width:52px}
 .sm{padding:6px 10px;font-size:13px;border-radius:8px}
 .urow{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--bd)}
 .urow:last-child{border-bottom:0}
@@ -30,10 +30,18 @@ th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--bd);white-sp
 .item-h{display:flex;align-items:baseline;gap:8px}
 .kv{display:flex;flex-wrap:wrap;gap:2px 14px;margin:2px 0}
 @media(max-width:480px){main{padding:12px}h1{font-size:18px}.big{font-size:24px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.abar{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+.abar button{flex:1;min-width:0;border:0;border-radius:0;background:transparent;padding:8px 2px;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--mut)}
+.abar button.on{background:transparent;color:var(--ac);font-weight:600;box-shadow:inset 0 2px 0 var(--ac)}
+body.hasbar main{padding-bottom:92px}
+#msg{position:fixed;left:12px;right:12px;bottom:12px;z-index:20;margin:0;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--fg);font-size:14px;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+#msg:empty{display:none}
+body.hasbar #msg{bottom:calc(70px + env(safe-area-inset-bottom,0px))}
 </style></head>
 <body><main><h1>Swift Pantry</h1>
 <nav><button id="t-buy" class="on">Log an item</button><button id="t-adm">Admin</button></nav>
-<div id="buy"></div><div id="adm" hidden></div><p id="msg" class="mut"></p></main>
+<div id="buy"></div><div id="adm" hidden></div><p id="msg" class="mut"></p></main><nav class="abar" id="abar" hidden></nav>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -49,7 +57,7 @@ const run = async (fn, ...a) => {
   if (!r.ok) throw new Error(r.error);
   return r.v;
 };
-let adminTab = 'main', hist = null, atgUrl = null, tgUrl = null, dueDismissed = false, cart = {}, pay = { on: false }, showPay = false, me = null, S = null, pin = null, month = new Date().toISOString().slice(0, 7);
+let adminData = null, adminTab = 'main', hist = null, atgUrl = null, tgUrl = null, dueDismissed = false, cart = {}, pay = { on: false }, showPay = false, me = null, S = null, pin = null, month = new Date().toISOString().slice(0, 7);
 let tok = null;
 try { tok = localStorage.getItem('tok') || null; } catch (e) {}
 
@@ -59,6 +67,7 @@ async function safe(p) { try { return await p; } catch (e) { flash(e && e.messag
 
 function showTab(t) {
   $('buy').hidden = t !== 'buy'; $('adm').hidden = t !== 'adm';
+  $('abar').hidden = t !== 'adm'; document.body.classList.toggle('hasbar', t === 'adm');
   $('t-buy').className = t === 'buy' ? 'on' : ''; $('t-adm').className = t === 'adm' ? 'on' : '';
   if (t === 'adm') adminLoad();
 }
@@ -198,6 +207,7 @@ async function adminLoad() {
   if (!pin) { pin = prompt('Admin PIN'); if (!pin) { showTab('buy'); return; } }
   const r = await safe(run('adminState', pin, month));
   if (!r) { pin = null; showTab('buy'); return; }
+  adminData = r;
   drawAdmin(r);
 }
 function dashCard(a) {
@@ -208,71 +218,92 @@ function dashCard(a) {
   h += '<div class="mut" style="margin-top:8px">Who owes the most</div>' + (d.owes.length ? d.owes.map(t => `<div class="row"><span style="flex:1">${esc(t.name)}</span><span class="warn">${money(t.total)}</span></div>`).join('') : '<div class="mut">Everyone is settled</div>');
   return h + '</div>';
 }
-const adminNav = () => `<nav><button data-at="main" class="${adminTab === 'main' ? 'on' : ''}">Overview</button><button data-at="wh" class="${adminTab === 'wh' ? 'on' : ''}">Warehouse</button></nav>`;
+const ADMIN_TABS = [['main', 'Overview', '📊'], ['wh', 'Warehouse', '📦'], ['users', 'Users', '👥'], ['bill', 'Billing', '💳'], ['set', 'Settings', '⚙️']];
+function renderBar() {
+  const b = $('abar');
+  b.innerHTML = ADMIN_TABS.map(t => `<button data-at="${t[0]}" class="${adminTab === t[0] ? 'on' : ''}"><span style="font-size:18px;line-height:1">${t[2]}</span>${t[1]}</button>`).join('');
+  b.hidden = false;
+  document.body.classList.add('hasbar');
+  b.querySelectorAll('[data-at]').forEach(x => x.onclick = () => { adminTab = x.dataset.at; drawAdmin(adminData); window.scrollTo(0, 0); });
+}
 async function adminDone(p, m) { await safe(p); const err = safe.err; if (!err && m) flash(m); await adminLoad(); if (err) flash(err.replace(/^Error:\s*/, ''), 10000); }
+const nmCell = s => `<b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s)}</b>`;
+const pageHead = (t, sub) => `<h2 style="margin-top:4px">${t}</h2>` + (sub ? `<div class="mut" style="margin:-4px 0 8px">${sub}</div>` : '');
+
+// Overview: only prices and fridge top-ups
+function adminOverview(a) {
+  const low = a.drinks.filter(d => d.active && d.left <= a.low);
+  $('adm').innerHTML = dashCard(a) +
+    (low.length ? '<div class="card bill"><b class="warn">Low stock</b><div>' + low.map(d => esc(d.name) + (d.left <= 0 ? ' (out)' : ' (' + d.left + ' left)')).join(', ') + '</div></div>' : '') +
+    '<h2>Items</h2><div class="mut" style="margin-bottom:6px">Change prices and move stock from the warehouse into the fridge. New items and deliveries are under Warehouse.</div>' +
+    (a.drinks.map((d, i) => !d.active ? '' : `<div class="card"><div class="item-h">${nmCell(d.name)}<span class="${d.left <= a.low ? 'warn' : ''}"><b>${d.left}</b> in fridge</span></div><div class="mut">${d.wh || 0} available in the warehouse</div><div class="nw"><label class="mut lbl">Price</label><input id="pr${i}" type="number" step="0.05" min="0" value="${d.price}"><button class="sm" data-pr="${i}">Set</button></div><div class="nw"><label class="mut lbl">Top up</label><input id="tu${i}" type="number" min="1" placeholder="Qty from warehouse"><button class="sm" data-tu="${i}">Top up</button></div></div>`).join('') || '<div class="mut">No items yet. Add one under Warehouse.</div>');
+  document.querySelectorAll('[data-tu]').forEach(b => b.onclick = () => adminDone(run('topUp', pin, a.drinks[b.dataset.tu].name, $('tu' + b.dataset.tu).value), 'Moved to fridge'));
+  document.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => adminDone(run('setPrice', pin, a.drinks[b.dataset.pr].name, parseFloat($('pr' + b.dataset.pr).value)), 'Price updated (applies to new purchases)'));
+}
+
+// Warehouse: add items, receive stock, costs, profit, rename / retire / count
 function drawWarehouse(a) {
   const w = a.wh, pct = v => v == null ? '–' : v.toFixed(0) + '%', m$ = v => v == null ? '–' : money(v);
-  const nm = s => `<b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s)}</b>`;
-  let h = adminNav() + '<h2>Warehouse</h2><div class="row"><label>Month</label><input type="month" id="wmo" value="' + month + '"></div>' +
+  let h = pageHead('Warehouse', '1 Add the item &middot; 2 Receive stock &middot; 3 Top up the fridge from Overview') + '<div class="row"><label>Month</label><input type="month" id="wmo" value="' + month + '"></div>' +
     `<div class="card bill"><div class="mut">Profit in ${month}</div><div class="big ${w.m.profit < 0 ? 'warn' : ''}">${money(w.m.profit)}</div><div class="kv"><span>Revenue <b>${money(w.m.rev)}</b></span><span>Cost of goods <b>${money(w.m.cogs)}</b></span><span>Margin <b>${pct(w.m.margin)}</b></span></div>` +
     `<div class="mut" style="margin-top:6px">All time: profit <b>${money(w.a.profit)}</b> on revenue ${money(w.a.rev)} (${pct(w.a.margin)})</div><div class="mut">Spent on stock: ${money(w.spendM)} this month · ${money(w.spendA)} all time</div><div class="mut">Stock value at cost: warehouse ${money(w.whValue)} · fridge ${money(w.fridgeValue)}</div>` +
     (w.a.unc > 0.005 ? `<div class="warn" style="margin-top:6px">${money(w.a.unc)} of sales have no cost price and are left out of profit. Set a cost per unit on the items below.</div>` : '') + '</div>' +
     (w.required ? '' : '<div class="mut">Top-ups are not limited by warehouse stock (WAREHOUSE_REQUIRED is off in Code.gs).</div>');
-  h += '<h2>Receive stock</h2><div class="card">' + (w.items.length ?
+  h += '<h2>1 · Add an item</h2><div class="card"><div class="nw"><input id="dn" placeholder="Name (e.g. Coke)"></div><div class="nw"><input id="dp" type="number" step="0.05" min="0" placeholder="Retail price">' + (w.required ? '' : '<input id="dq" type="number" min="0" placeholder="Qty">') + '<button class="pri sm" id="addD">Add item</button></div></div>';
+  h += '<h2>2 · Receive stock</h2><div class="card">' + (w.items.length ?
     '<div class="nw"><select id="rcI" style="flex:1;min-width:0">' + w.items.map(d => `<option value="${esc(d.name)}">${esc(d.name)}</option>`).join('') + '</select></div>' +
     '<div class="nw"><input id="rcP" type="number" min="1" step="1" placeholder="Packs"><input id="rcU" type="number" min="1" step="1" placeholder="Units/pack"><input id="rcC" type="number" min="0" step="0.01" placeholder="Price/pack"></div>' +
     '<div class="nw"><button class="pri sm" id="rcGo">Receive into warehouse</button></div><div class="mut">e.g. 2 packs × 24 units at 18 per pack = 48 units at 0.75 each. The cost per unit is averaged with stock already in the warehouse.</div>' :
-    '<div class="mut">Add items under Overview first.</div>') + '</div>';
-  h += '<h2>Items</h2>' + w.items.map((d, i) => `<div class="card"><div class="item-h">${nm(d.name + (d.active ? '' : ' (retired)'))}<span><b>${d.wh}</b> in warehouse</span></div><div class="mut">Fridge ${d.fridge} · Retail ${money(d.price)} · Cost ${m$(d.cost)}</div><div class="kv"><span class="${d.margin != null && d.margin < 0 ? 'warn' : ''}">Margin <b>${m$(d.margin)}</b> (${pct(d.marginPct)})</span><span>Sold <b>${d.mq}</b></span><span>Profit <b>${money(d.mprofit)}</b></span></div><div class="mut">All time: ${d.aq} sold · profit ${money(d.aprofit)}</div><div class="nw"><label class="mut lbl">Cost</label><input id="wc${i}" type="number" step="0.01" min="0" placeholder="per unit" value="${d.cost == null ? '' : d.cost}"><button class="sm" data-wc="${i}">Set</button></div><div class="nw"><label class="mut lbl">Move</label><input id="wf${i}" type="number" min="1" placeholder="Qty to fridge"><button class="sm" data-wf="${i}">Top up</button></div><div class="nw"><button class="sm" data-wa="${i}">Adjust count</button></div></div>`).join('');
+    '<div class="mut">Add an item first.</div>') + '</div>';
+  h += '<h2>Items</h2>' + (w.items.map((d, i) => `<div class="card"><div class="item-h">${nmCell(d.name + (d.active ? '' : ' (retired)'))}<span><b>${d.wh}</b> in warehouse</span></div><div class="mut">Fridge ${d.fridge} · Retail ${money(d.price)} · Cost ${m$(d.cost)}</div><div class="kv"><span class="${d.margin != null && d.margin < 0 ? 'warn' : ''}">Margin <b>${m$(d.margin)}</b> (${pct(d.marginPct)})</span><span>Sold <b>${d.mq}</b></span><span>Profit <b>${money(d.mprofit)}</b></span></div><div class="mut">All time: ${d.aq} sold · profit ${money(d.aprofit)}</div><div class="nw"><label class="mut lbl">Cost</label><input id="wc${i}" type="number" step="0.01" min="0" placeholder="per unit" value="${d.cost == null ? '' : d.cost}"><button class="sm" data-wc="${i}">Set</button></div><div class="nw"><button class="sm" data-wa="${i}">Adjust count</button><button class="sm" data-rn="${i}">Rename</button><button class="sm" data-rt="${i}">${d.active ? 'Retire' : 'Restore'}</button></div></div>`).join('') || '<div class="mut">No items yet.</div>');
   h += '<h2>Recent deliveries</h2><div class="card">' + (w.receipts.map(r => `<div class="urow"><div class="ucol"><div>${esc(r.item)} · ${r.units} units</div><div class="uemail">${new Date(r.ts).toLocaleDateString()} · ${r.packs} × ${r.per} at ${money(r.price)}/pack</div></div><b>${money(r.packs * r.price)}</b></div>`).join('') || '<div class="mut">None yet</div>') + '</div>';
   $('adm').innerHTML = h;
-  document.querySelectorAll('[data-at]').forEach(b => b.onclick = () => { adminTab = b.dataset.at; adminLoad(); });
   $('wmo').onchange = e => { if (e.target.value) { month = e.target.value; adminLoad(); } };
+  $('addD').onclick = () => adminDone(run('addDrink', pin, $('dn').value, parseFloat($('dp').value), $('dq') ? $('dq').value : 0), 'Item added');
   if ($('rcGo')) $('rcGo').onclick = () => adminDone(run('receiveStock', pin, $('rcI').value, $('rcP').value, $('rcU').value, $('rcC').value), 'Stock received');
   document.querySelectorAll('[data-wc]').forEach(b => b.onclick = () => adminDone(run('setCost', pin, w.items[b.dataset.wc].name, $('wc' + b.dataset.wc).value), 'Cost saved'));
-  document.querySelectorAll('[data-wf]').forEach(b => b.onclick = () => adminDone(run('topUp', pin, w.items[b.dataset.wf].name, $('wf' + b.dataset.wf).value), 'Moved to fridge'));
   document.querySelectorAll('[data-wa]').forEach(b => b.onclick = () => { const d = w.items[b.dataset.wa], n = prompt('Counted quantity in the warehouse for ' + d.name, d.wh); if (n !== null && String(n).trim() !== '') adminDone(run('adjustWarehouse', pin, d.name, n), 'Count updated'); });
+  document.querySelectorAll('[data-rn]').forEach(b => b.onclick = () => { const d = w.items[b.dataset.rn], n = prompt('New name for ' + d.name, d.name); if (n && n.trim() && n.trim() !== d.name) adminDone(run('renameDrink', pin, d.name, n), 'Renamed'); });
+  document.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => { const d = w.items[b.dataset.rt]; if (!d.active || confirm('Retire ' + d.name + '? Users will no longer see it. History is kept and you can restore it later.')) adminDone(run('setDrinkActive', pin, d.name, !d.active), d.active ? 'Item retired' : 'Item restored'); });
 }
-function drawAdmin(a) {
-  if (adminTab === 'wh') return drawWarehouse(a);
-  const lowList = a.drinks.filter(d => d.active && d.left <= a.low);
-  const nm = s => `<b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s)}</b>`;
+
+function adminUsers(a) {
+  $('adm').innerHTML = pageHead('Users') + '<div class="card"><div class="nw"><input id="un" class="n1" placeholder="Name"><input id="ue" class="n2" type="email" placeholder="Email"><button class="pri sm" id="addU">Add</button></div></div>' +
+    '<h2>All users (' + a.users.length + ')</h2><div class="card">' + (a.users.map((u, i) => `<div class="urow"><div class="ucol"><div class="uname">${esc(u.name)}</div>${u.email ? `<div class="uemail">${esc(u.email)}</div>` : `<div class="nw"><input id="ue${i}" type="email" placeholder="Add email"><button class="sm" data-se="${i}">Set</button></div>`}</div><button class="sm" data-rp="${i}">Reset PIN</button><button class="sm" data-ru="${i}">Remove</button></div>`).join('') || '<div class="mut">No users yet.</div>') + '</div>';
+  $('addU').onclick = () => adminDone(run('addUser', pin, $('un').value, $('ue').value), 'User added');
+  document.querySelectorAll('[data-se]').forEach(b => b.onclick = () => adminDone(run('setEmail', pin, a.users[b.dataset.se].name, $('ue' + b.dataset.se).value), 'Email saved'));
+  document.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => { const u = a.users[b.dataset.rp]; if (confirm('Reset the PIN for ' + u.name + '? They will choose a new one at next sign-in.')) adminDone(run('resetPin', pin, u.name), 'PIN reset'); });
+  document.querySelectorAll('[data-ru]').forEach(b => b.onclick = () => { const u = a.users[b.dataset.ru]; if (confirm('Remove ' + u.name + '? Past purchases stay on record.')) adminDone(run('removeUser', pin, u.name), 'User removed'); });
+}
+
+function adminBilling(a) {
   const tot = k => a.summary.reduce((x, u) => x + u[k], 0);
-  let h = adminNav() + dashCard(a) + (lowList.length ? '<div class="card bill"><b class="warn">Low stock</b><div>' + lowList.map(d => esc(d.name) + (d.left <= 0 ? ' (out)' : ' (' + d.left + ' left)')).join(', ') + '</div></div>' : '') +
-    '<h2>Stock</h2>' + a.drinks.map((d, i) => `<div class="card"><div class="item-h">${nm(d.name + (d.active ? '' : ' (retired)'))}<span class="${d.left <= a.low ? 'warn' : ''}"><b>${d.left}</b> left</span></div><div class="mut">Topped up ${d.topped} · Sold ${d.sold} · Warehouse ${d.wh || 0}</div><div class="nw"><label class="mut lbl">Price</label><input id="pr${i}" type="number" step="0.05" min="0" value="${d.price}"><button class="sm" data-pr="${i}">Set</button></div><div class="nw"><label class="mut lbl">Add</label><input id="tu${i}" type="number" min="1" placeholder="Qty"><button class="sm" data-tu="${i}">Top up</button></div><div class="nw"><button class="sm" data-rn="${i}">Rename</button><button class="sm" data-rt="${i}">${d.active ? 'Retire' : 'Restore'}</button></div></div>`).join('') +
-    '<h2>Add an item</h2><div class="card"><div class="nw"><input id="dn" placeholder="Name (e.g. Coke)"></div><div class="nw"><input id="dp" type="number" step="0.05" min="0" placeholder="Price">' + (a.whRequired ? '' : '<input id="dq" type="number" min="0" placeholder="Qty">') + '<button class="pri sm" id="addD">Add</button></div>' + (a.whRequired ? '<div class="mut">New items start with 0 in the fridge. Receive stock under Warehouse, then top up.</div>' : '') + '</div>' +
-    '<h2>Add a user</h2><div class="card"><div class="nw"><input id="un" class="n1" placeholder="Name"><input id="ue" class="n2" type="email" placeholder="Email"><button class="pri sm" id="addU">Add</button></div></div>' +
-    '<h2>Users (' + a.users.length + ')</h2><div class="card">' + (a.users.map((u, i) => `<div class="urow"><div class="ucol"><div class="uname">${esc(u.name)}</div>${u.email ? `<div class="uemail">${esc(u.email)}</div>` : `<div class="nw"><input id="ue${i}" type="email" placeholder="Add email"><button class="sm" data-se="${i}">Set</button></div>`}</div><button class="sm" data-rp="${i}">Reset PIN</button><button class="sm" data-ru="${i}">Remove</button></div>`).join('') || '<div class="mut">No users yet.</div>') + '</div>' +
-    '<h2>Billing</h2><div class="row"><label>Month</label><input type="month" id="mo" value="' + month + '"></div>' +
+  $('adm').innerHTML = pageHead('Billing') + '<div class="row"><label>Month</label><input type="month" id="mo" value="' + month + '"></div>' +
     `<div class="card bill"><div class="item-h"><b style="flex:1">All users</b><b>${money(tot('total'))}</b></div><div class="mut">${tot('count')} item(s)</div><div class="kv"><span>Unpaid <b>${money(tot('owed'))}</b></span><span>Reported <b>${money(tot('pending'))}</b></span><span>Paid <b>${money(tot('paid'))}</b></span></div><div class="${tot('allOwed') > 0.005 ? 'warn' : 'mut'}">All months owed <b>${money(tot('allOwed'))}</b></div></div>` +
-    a.summary.map((u, i) => `<div class="card"><div class="item-h">${nm(u.name)}<b>${money(u.total)}</b></div><div class="mut">${u.count} item(s) this month</div><div class="kv"><span class="${u.owed > 0 ? 'warn' : ''}">Unpaid <b>${money(u.owed)}</b></span><span>Reported <b>${money(u.pending)}</b></span><span>Paid <b>${money(u.paid)}</b></span></div><div class="${u.allOwed > 0.005 ? 'warn' : 'mut'}">All months owed <b>${money(u.allOwed)}</b></div>` +
+    a.summary.map((u, i) => `<div class="card"><div class="item-h">${nmCell(u.name)}<b>${money(u.total)}</b></div><div class="mut">${u.count} item(s) this month</div><div class="kv"><span class="${u.owed > 0 ? 'warn' : ''}">Unpaid <b>${money(u.owed)}</b></span><span>Reported <b>${money(u.pending)}</b></span><span>Paid <b>${money(u.paid)}</b></span></div><div class="${u.allOwed > 0.005 ? 'warn' : 'mut'}">All months owed <b>${money(u.allOwed)}</b></div>` +
       (((u.owed + u.pending) > 0 || u.allOwed > 0.005) ? `<div class="row">${(u.owed + u.pending) > 0 ? `<button class="sm" data-cp="${i}">Mark month paid</button>` : ''}${u.allOwed > 0.005 ? `<button class="sm" data-ca="${i}">Mark all paid</button>` : ''}</div>` : '') + '</div>').join('') +
-    '<div class="row"><button class="pri" id="sum">Create summary sheet</button><button id="snd">Email reminders now</button></div>' +
-    '<p class="mut">Reminders also go out automatically on the last day of each month.</p>' +
-    '<h2>Alert emails</h2><div class="card"><div class="nw"><input id="ae" placeholder="a@example.com, b@example.com (blank = script owner)" value="' + esc(a.alertEmails) + '"><button class="pri sm" id="saveAE">Save</button></div><div class="mut">Low-stock alerts and the month-end summary go to these addresses.</div></div>' + payCard(a) + tgAdminCard(a);
-  $('adm').innerHTML = h;
-  const done = async (p, m) => { await safe(p); const err = safe.err; if (!err && m) flash(m); await adminLoad(); if (err) flash(err.replace(/^Error:\s*/, ''), 10000); };
-  document.querySelectorAll('[data-tu]').forEach(b => b.onclick = () => done(run('topUp', pin, a.drinks[b.dataset.tu].name, $('tu' + b.dataset.tu).value), 'Stock updated'));
-  document.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => done(run('setPrice', pin, a.drinks[b.dataset.pr].name, parseFloat($('pr' + b.dataset.pr).value)), 'Price updated (applies to new purchases)'));
-  document.querySelectorAll('[data-ru]').forEach(b => b.onclick = () => { const u = a.users[b.dataset.ru]; if (confirm('Remove ' + u.name + '? Past purchases stay on record.')) done(run('removeUser', pin, u.name), 'User removed'); });
-  document.querySelectorAll('[data-ca]').forEach(b => b.onclick = () => { const u = a.summary[b.dataset.ca]; if (confirm('Mark everything ' + u.name + ' owes (all months) as paid?')) done(run('confirmAllPaid', pin, u.name), 'Marked as paid'); });
-  document.querySelectorAll('[data-rn]').forEach(b => b.onclick = () => { const d = a.drinks[b.dataset.rn], n = prompt('New name for ' + d.name, d.name); if (n && n.trim() && n.trim() !== d.name) done(run('renameDrink', pin, d.name, n), 'Renamed'); });
-  document.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => { const d = a.drinks[b.dataset.rt]; if (!d.active || confirm('Retire ' + d.name + '? Users will no longer see it. History is kept and you can restore it later.')) done(run('setDrinkActive', pin, d.name, !d.active), d.active ? 'Item retired' : 'Item restored'); });
-  document.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => { const u = a.summary[b.dataset.cp]; if (confirm('Mark all of ' + u.name + "'s " + month + ' items as paid?')) done(run('confirmPaid', pin, u.name, month), 'Marked as paid'); });
-  document.querySelectorAll('[data-se]').forEach(b => b.onclick = () => done(run('setEmail', pin, a.users[b.dataset.se].name, $('ue' + b.dataset.se).value), 'Email saved'));
-  document.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => { const u = a.users[b.dataset.rp]; if (confirm('Reset the PIN for ' + u.name + '? They will choose a new one at next sign-in.')) done(run('resetPin', pin, u.name), 'PIN reset'); });
-  document.querySelectorAll('[data-at]').forEach(b => b.onclick = () => { adminTab = b.dataset.at; adminLoad(); });
-  if ($('paysave')) $('paysave').onclick = () => done(run('setPayment', pin, $('pyn').value, $('pyu').value, $('pyx').value), 'Payment details saved');
-  if ($('tgsave')) $('tgsave').onclick = () => done(run('setTelegram', pin, $('tgtok').value), 'Telegram bot connected');
-  if ($('tgrm')) $('tgrm').onclick = () => { if (confirm('Remove the Telegram bot? Users will fall back to email.')) done(run('setTelegram', pin, ''), 'Telegram bot removed'); };
-  if ($('atgc')) $('atgc').onclick = async () => { const l = await safe(run('adminTgLink', pin)); if (l) { atgUrl = l.url; drawAdmin(a); pollAdminTg(a.adminTg); } };
-  if ($('atgx')) $('atgx').onclick = () => done(run('adminTgClear', pin), 'Admin Telegram cleared');
-  $('saveAE').onclick = () => done(run('setAdminEmails', pin, $('ae').value), 'Alert emails saved');
-  $('addD').onclick = () => done(run('addDrink', pin, $('dn').value, parseFloat($('dp').value), $('dq') ? $('dq').value : 0), 'Item added');
-  $('addU').onclick = () => done(run('addUser', pin, $('un').value, $('ue').value), 'User added');
+    '<div class="row"><button class="pri" id="sum">Create summary sheet</button><button id="snd">Email reminders now</button></div><p class="mut">Reminders also go out automatically on the last day of each month.</p>';
   $('mo').onchange = e => { if (e.target.value) { month = e.target.value; adminLoad(); } };
+  document.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => { const u = a.summary[b.dataset.cp]; if (confirm('Mark all of ' + u.name + "'s " + month + ' items as paid?')) adminDone(run('confirmPaid', pin, u.name, month), 'Marked as paid'); });
+  document.querySelectorAll('[data-ca]').forEach(b => b.onclick = () => { const u = a.summary[b.dataset.ca]; if (confirm('Mark everything ' + u.name + ' owes (all months) as paid?')) adminDone(run('confirmAllPaid', pin, u.name), 'Marked as paid'); });
   $('sum').onclick = async () => { const u = await safe(run('createSummary', pin, month)); if (u) window.open(u, '_blank'); };
   $('snd').onclick = async () => { if (!confirm('Email everyone who has an unpaid or unconfirmed balance?')) return; const n = await safe(run('sendReminders', pin, month)); if (n !== undefined) flash('Sent ' + n + ' reminder(s)'); };
 }
+
+function adminSettings(a) {
+  $('adm').innerHTML = pageHead('Settings') + '<h2>Alert emails</h2><div class="card"><div class="nw"><input id="ae" placeholder="a@example.com, b@example.com (blank = script owner)" value="' + esc(a.alertEmails) + '"><button class="pri sm" id="saveAE">Save</button></div><div class="mut">Low-stock alerts and the month-end summary go to these addresses.</div></div>' + payCard(a) + tgAdminCard(a);
+  $('saveAE').onclick = () => adminDone(run('setAdminEmails', pin, $('ae').value), 'Alert emails saved');
+  if ($('paysave')) $('paysave').onclick = () => adminDone(run('setPayment', pin, $('pyn').value, $('pyu').value, $('pyx').value), 'Payment details saved');
+  if ($('tgsave')) $('tgsave').onclick = () => adminDone(run('setTelegram', pin, $('tgtok').value), 'Telegram bot connected');
+  if ($('tgrm')) $('tgrm').onclick = () => { if (confirm('Remove the Telegram bot? Users will fall back to email.')) adminDone(run('setTelegram', pin, ''), 'Telegram bot removed'); };
+  if ($('atgc')) $('atgc').onclick = async () => { const l = await safe(run('adminTgLink', pin)); if (l) { atgUrl = l.url; drawAdmin(a); pollAdminTg(a.adminTg); } };
+  if ($('atgx')) $('atgx').onclick = () => adminDone(run('adminTgClear', pin), 'Admin Telegram cleared');
+}
+
+function drawAdmin(a) {
+  renderBar();
+  ({ main: adminOverview, wh: drawWarehouse, users: adminUsers, bill: adminBilling, set: adminSettings }[adminTab] || adminOverview)(a);
+}
+
 loadBuy();
 </script></body></html>
